@@ -98,11 +98,14 @@ the same. It wouldn't change this plan, but it would settle the diagnosis.
 | Zone limits, state logic and hum averaging, on a computer | Pass |
 | Web page logic, in a simulated browser. The old page fails the same cases | Pass |
 | Perfboard: holes, fit, and every joint against the circuit, 30 and 38 pins | Pass |
-| Syntax of the new firmware, against stand-in headers | Pass |
-| **Real ESP32 build with PlatformIO** | **Not run** |
-| Anything on hardware | Not run |
+| ESP32 build with PlatformIO, all seven targets | Pass. `serial` uses 21% of flash, `web` 62% |
+| **Anything on hardware** | **Not run** |
 
-`tests/host/run.sh` repeats the first three.
+`tests/host/run.sh` repeats the first three. The build used the pinned versions:
+`espressif32` 6.9.0, arduino-esp32 2.0.17, Espressif's GCC 8.4.0 (2021r2-patch5) and
+dscKeybusInterface 3.0. PlatformIO's package registry was out of reach, so they came from
+the projects' own GitHub repositories. The active code compiles with no warnings under
+`-Wall -Wextra`. The retired `web_status.cpp` has one old, harmless one.
 
 ## Sources
 

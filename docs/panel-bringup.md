@@ -448,6 +448,11 @@ counter reports **0 edges/s on both pins** across four captures, while the same 
 counted 214,552 transitions when left floating. The pin works; the line does not move.
 Those voltages are **static DC levels, not duty-cycle averages.**
 
+> **⚠️ Superseded: kept as it was written at the time.** Everything from here to "Battery
+> test" read steady voltages as proof of a running clock. The edge counter later showed
+> no switching at all, so "CPU ✅", "dead board ruled out" and "halted CPU eliminated"
+> below are wrong. See "Final test session".
+
 **Measured on this panel:**
 
 | Measurement | Reading | Verdict |

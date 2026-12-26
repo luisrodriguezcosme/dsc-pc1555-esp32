@@ -18,6 +18,7 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <ESPmDNS.h>
+#include <esp_task_wdt.h>
 #include "secrets.h"
 #include "zones.h"
 
@@ -57,18 +58,15 @@ padding:.15rem .45rem;border-radius:5px;white-space:nowrap}
 .closed{background:var(--okbg);color:var(--ok)}
 .open{background:var(--badbg);color:var(--bad)}
 .tamper{background:var(--warnbg);color:var(--warn)}
-.unknown{background:var(--bg);color:var(--dim)}
 .sys{display:flex;flex-wrap:wrap;gap:.4rem 1.25rem;font-size:.88rem;color:var(--dim)}
 .sys span b{font-weight:600}
 .good{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
-#stale{display:none;color:var(--warn);font-size:.85rem;margin-top:.5rem}
 </style></head><body><div class="wrap">
 <h1>Zone Status</h1>
 
 <div class="card">
   <p class="state" id="state">Connecting…</p>
   <p class="sub" id="sub">&nbsp;</p>
-  <div id="stale">No response from the zone reader.</div>
 </div>
 
 <div class="card"><div class="zones" id="zones"></div></div>
@@ -77,36 +75,50 @@ padding:.15rem .45rem;border-radius:5px;white-space:nowrap}
 
 <script>
 function esc(s){return s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
-const cls={closed:'closed',OPEN:'open','SHORT/tamper':'tamper',unknown:'unknown'};
-let misses=0;
+const cls={closed:'closed',OPEN:'open','SHORT/tamper':'tamper'};
+const $=id=>document.getElementById(id);
+const names=a=>a.map(z=>z.name).join(', ');
+// "All closed" is only ever shown when every zone positively reads closed and
+// the reading is fresh. Anything else says what is wrong.
+function headline(d){
+  const is=s=>d.zones.filter(z=>z.state===s);
+  const tamper=is('SHORT/tamper'),open=is('OPEN'),
+    odd=d.zones.filter(z=>!['closed','OPEN','SHORT/tamper'].includes(z.state));
+  const also=odd.length?' · check wiring: '+names(odd):'';
+  if(!d.sampling||!d.zones.length)return['Not reading zones','bad','The board is up but has stopped sampling'];
+  if(tamper.length)return['TAMPER','bad',names(tamper)+(open.length?' · open: '+names(open):'')+also];
+  if(open.length)return['Open','warn',names(open)+also];
+  if(odd.length)return['Check wiring','bad',names(odd)];
+  return['All closed','good','Every zone reads closed'];
+}
+function show(h){$('state').textContent=h[0];$('state').className='state '+h[1];$('sub').textContent=h[2];}
+let misses=0,lastOk=0;
 async function tick(){
+  const stop=new AbortController(),timer=setTimeout(()=>stop.abort(),3000);
   try{
-    const r=await fetch('/api/status',{cache:'no-store'});
+    const r=await fetch('/api/status',{cache:'no-store',signal:stop.signal});
     const d=await r.json();
-    misses=0;document.getElementById('stale').style.display='none';
-
-    const open=d.zones.filter(z=>z.state==='OPEN');
-    const tamper=d.zones.filter(z=>z.state==='SHORT/tamper');
-    const s=document.getElementById('state');
-    if(tamper.length){s.textContent='TAMPER';s.className='state bad';
-      document.getElementById('sub').textContent=tamper.map(z=>z.name).join(', ');}
-    else if(open.length){s.textContent='Open';s.className='state warn';
-      document.getElementById('sub').textContent=open.map(z=>z.name).join(', ');}
-    else{s.textContent='All closed';s.className='state good';
-      document.getElementById('sub').textContent='Every zone secure';}
-
-    document.getElementById('zones').innerHTML=d.zones.map(z=>
+    misses=0;lastOk=Date.now();$('zones').style.opacity='';
+    show(headline(d));
+    $('zones').innerHTML=d.zones.map(z=>
       `<div class="z"><b>${esc(z.name)}</b><span class="mv">${z.mv} mV</span>`+
-      `<span class="tag ${cls[z.state]||'unknown'}">${esc(z.state)}</span></div>`).join('');
-
-    document.getElementById('sys').innerHTML=[
+      `<span class="tag ${cls[z.state]||'tamper'}">${esc(z.state)}</span></div>`).join('');
+    $('sys').innerHTML=[
       ['Uptime',d.uptime,true],
       ['WiFi',d.rssi+' dBm',d.rssi>-75],
-      ['Poll',d.pollMs+' ms',true]
+      ['Last reading',d.ageMs+' ms ago',d.sampling]
     ].map(([l,v,ok])=>`<span>${l}: <b class="${ok?'good':'bad'}">${esc(String(v))}</b></span>`).join('');
-  }catch(e){ if(++misses>2) document.getElementById('stale').style.display='block'; }
+  }catch(e){
+    if(++misses>2){
+      $('zones').style.opacity='.4';
+      show(['No contact','bad',lastOk?'Zones below are from '+new Date(lastOk).toLocaleTimeString()
+        :'The zone reader is not answering']);
+    }
+  }
+  clearTimeout(timer);
+  setTimeout(tick,1500);
 }
-tick();setInterval(tick,1500);
+tick();
 </script></div></body></html>)HTML";
 
 
@@ -133,11 +145,43 @@ static void handleStatus() {
   }
   j += "],\"uptime\":\"" + uptimeString() + "\"";
   j += ",\"rssi\":";  j += WiFi.RSSI();
-  j += ",\"pollMs\":"; j += ZONE_POLL_MS;
+  j += ",\"ageMs\":";  j += zonesAgeMs();
+  j += ",\"sampling\":"; j += zonesHealthy() ? "true" : "false";
   j += '}';
 
   server.sendHeader("Cache-Control", "no-store");
   server.send(200, "application/json", j);
+}
+
+
+// ---------------------------------------------------------------- wifi ----
+
+// Never waits. The zones are read whether or not there is a network, and the
+// page comes up by itself when the router does (after a power cut, say).
+static void serviceWifi() {
+  static bool wasUp = false, mdnsUp = false;
+  static unsigned long lastTry = millis();
+
+  const bool up = WiFi.status() == WL_CONNECTED;
+  if (up && !wasUp) {
+    Serial.print(F("WiFi up: http://"));
+    Serial.println(WiFi.localIP());
+    if (!mdnsUp && MDNS.begin(MDNS_HOSTNAME)) {
+      MDNS.addService("http", "tcp", 80);
+      mdnsUp = true;
+    }
+    if (mdnsUp) Serial.printf("Also at: http://%s.local/\n", MDNS_HOSTNAME);
+  }
+  if (!up && wasUp) Serial.println(F("WiFi lost"));
+  if (up) lastTry = millis();
+  wasUp = up;
+
+  if (!up && millis() - lastTry > 30000) {
+    lastTry = millis();
+    Serial.println(F("WiFi down, trying again"));
+    WiFi.disconnect();
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  }
 }
 
 
@@ -151,46 +195,30 @@ void setup() {
   zonesBegin();
 
   WiFi.mode(WIFI_STA);
-  WiFi.setSleep(false);   // REQUIRED: GPIO 36 (zone 5) glitches under WiFi power-save
+  WiFi.setSleep(false);   // GPIO 36 (zone 5): see the note in zones.h
   WiFi.setHostname(MDNS_HOSTNAME);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-
-  Serial.print(F("Connecting to WiFi"));
-  while (WiFi.status() != WL_CONNECTED) { Serial.print('.'); delay(500); }
-  Serial.println();
-  Serial.print(F("IP address: http://"));
-  Serial.println(WiFi.localIP());
-
-  if (MDNS.begin(MDNS_HOSTNAME)) {
-    MDNS.addService("http", "tcp", 80);
-    Serial.printf("Also at: http://%s.local/\n", MDNS_HOSTNAME);
-  }
 
   server.on("/", HTTP_GET, []() { server.send_P(200, "text/html", INDEX_HTML); });
   server.on("/api/status", HTTP_GET, handleStatus);
   server.onNotFound([]() { server.send(404, "text/plain", "not found"); });
   server.begin();
 
+  // Restart if this loop hangs. 60 s because WebServer can legitimately sit
+  // for several seconds on a client that stops talking.
+  esp_task_wdt_init(60, true);
+  enableLoopWDT();
+
   Serial.println(F("Zone reader online."));
 }
 
 
 void loop() {
-  zonesPoll([](uint8_t i, ZoneState oldState, ZoneState newState) {
+  zonesPoll([](const ZoneEvent& e) {
     Serial.printf("[%10lu ms] zone %u  %-16s %s -> %s  (%u mV)\n",
-                  millis(), i + 1, kZones[i].name,
-                  zoneStateName(oldState), zoneStateName(newState), zoneMv(i));
+                  (unsigned long)e.ms, e.idx + 1, kZones[e.idx].name,
+                  zoneStateName(e.from), zoneStateName(e.to), e.mv);
   });
   server.handleClient();
-
-  // Reconnect WiFi if it drops
-  static unsigned long lastCheck = 0;
-  if (millis() - lastCheck > 30000) {
-    lastCheck = millis();
-    if (WiFi.status() != WL_CONNECTED) {
-      Serial.println(F("WiFi lost, reconnecting"));
-      WiFi.disconnect();
-      WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-    }
-  }
+  serviceWifi();
 }

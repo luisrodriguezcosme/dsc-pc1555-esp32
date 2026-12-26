@@ -4,7 +4,7 @@
  * Prints DSC PC1555 status changes to the USB serial monitor.
  * Adapted from the dscKeybusInterface "Status" example (esp32).
  *
- * Build:  pio run -e serial -t upload -t monitor
+ * Build:  pio run -e keybus-serial -t upload -t monitor
  *
  * Wiring (see docs/wiring.md):
  *   DSC Yellow (clock) --33k-- GPIO 18, and 10k from GPIO 18 to GND

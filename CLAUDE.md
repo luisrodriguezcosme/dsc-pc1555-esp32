@@ -79,17 +79,18 @@ measurement is the new design's first prerequisite.
 
 ## Next actions, in order
 
-The diagnostic phase is over. The project pivots to `docs/diy-zone-reader.md`:
+The diagnostic phase is over. The project pivots to `docs/diy-zone-reader.md`, as
+corrected by `docs/design-review.md` (read that first; it lists the bench checks):
 
 1. **Measure the zone loops (Stage 1b)** — panel powered down, each loop at the panel
    end, P3 @ 20 kΩ. Record closed value + open/close behaviour in the bringup doc's
    measurement log. The design assumes 5.6 kΩ EOL; this is the unverified input.
 2. **Buy the short parts list** — see `diy-zone-reader.md` → "Parts list — this build"
-   (~$15–20: ceramics, terminal blocks, perfboard).
+   (ceramics, terminal blocks, surge diodes, a fuse and a 1N5819).
 3. ~~Decide firmware~~ **Decided and written**: the `serial`/`web` targets now do
    direct ADC loop reading (`src/zones.cpp` + `zone_serial.cpp`/`zone_web.cpp`),
-   keeping the no-HA, self-hosted goal. Both compile. Verify/adjust the threshold
-   constants in `include/zones.h` once Stage 1b numbers exist.
+   keeping the no-HA, self-hosted goal. Enter each zone's Stage 1b ohms in the table in
+   `src/zones.cpp`; the thresholds follow from it.
 4. **Build per the zone→pin map**, power the ESP32 from panel AUX through the LM2596
    (set to 5.0 V before connecting!). The Keybus tap is retired — the divider parts
    get reused for zone dividers. Note the ESP32 currently has `probe` flashed and the
@@ -102,8 +103,10 @@ pio run -e serial -t upload -t monitor   # zone status over serial (direct loop 
 pio run -e web    -t upload -t monitor   # self-hosted LAN page  (direct loop reading)
 ```
 
-Zone logic lives in `include/zones.h` + `src/zones.cpp` (shared by both targets);
-thresholds are constants in the header, to be verified against Stage 1b measurements.
+Zone reading lives in `include/zones.h` + `src/zones.cpp` (shared by both targets); the
+arithmetic is in `include/zone_logic.h`, free of Arduino so it can be tested on a computer.
+`tests/host/run.sh` runs those tests, the web page's logic, and the perfboard check.
+The perfboard drawings are generated: edit `hardware/perfboard.py`, never the SVGs.
 
 Retired Keybus targets, kept buildable for reference: `reader` (raw dump), `probe`
 (edge counter), `peak` (ADC peak), `keybus-serial`, `keybus-web`.
@@ -161,7 +164,8 @@ Judge by structure, not volume.
 
 - **ADC2 is unusable with WiFi active.** The zone reader must stay on ADC1
   (GPIO 32/33/34/35/36/39).
-- **GPIO 36/39 glitch under WiFi power-save** — every WiFi target keeps
+- **GPIO 36/39 are pulled low for ~80 ns when the ADC powers up** (erratum 3.11) —
+  `zonesBegin()` calls `adc_power_acquire()`, and every WiFi target keeps
   `WiFi.setSleep(false)`; zone 5 is on GPIO 36.
 - **Do not bump `platform = espressif32@6.9.0`.** dscKeybusInterface (still built by the
   reference envs) does not compile against arduino-esp32 3.x — the timer API changed.
@@ -180,6 +184,7 @@ Judge by structure, not volume.
 | File | What it covers |
 |---|---|
 | `docs/diy-zone-reader.md` | **Start here — the active design.** "This installation, concretely": zone→pin map, power, perfboard layout, parts, wire landing |
+| `docs/design-review.md` | Review of 2026-12-26: issues, arithmetic, sources, bench checks |
 | `docs/panel-bringup.md` | The diagnostic record: staged diagnostics, all results, final test session, decision record. Historical but load-bearing |
 | `docs/multimeter-basics.md` | Procedures P1–P4, written for a beginner; meter is a Southwire 21005N (auto-ranging, two jacks) |
 | `docs/wiring.md` | Retired Keybus tap design — divider math, original BOM. Reference only |

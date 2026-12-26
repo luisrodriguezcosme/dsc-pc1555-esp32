@@ -20,6 +20,7 @@ marked ⛔ where retired.
 | Doc | What |
 |---|---|
 | [`docs/diy-zone-reader.md`](docs/diy-zone-reader.md) | **The active design — start here.** "This installation, concretely": zone→pin map, perfboard layout, power tree, parts list with links |
+| [`docs/design-review.md`](docs/design-review.md) | Review of the plan, board and firmware: what changed, why, and the bench checks before building |
 | [`docs/panel-bringup.md`](docs/panel-bringup.md) | The diagnostic record: staged tests, every result, the stopping rule, the decision record |
 | [`docs/multimeter-basics.md`](docs/multimeter-basics.md) | **Never used a multimeter?** procedures P1–P4 that the other docs reference |
 | [`docs/wiring.md`](docs/wiring.md) | ⛔ Retired Keybus tap design — divider math and original BOM (parts carry forward) |
@@ -29,8 +30,8 @@ marked ⛔ where retired.
 ## Status
 
 - **Diagnosis:** concluded 2026-09-14 — panel retired, decision record written.
-- **Firmware:** written and compiling — `serial` and `web` targets read the loops via
-  ADC1 (`include/zones.h`, `src/zones.cpp`); thresholds await verification.
+- **Firmware:** `serial` and `web` targets read the loops via ADC1 (`src/zones.cpp`,
+  `include/zone_logic.h`); each zone's EOL value awaits its Stage 1b measurement.
 - **Hardware:** pending — measure the zone loops (Stage 1b in the bring-up doc), then
   build per the perfboard layout. Not yet tested against live loops.
 
@@ -48,17 +49,17 @@ cp include/secrets.h.example include/secrets.h
 $EDITOR include/secrets.h                # WiFi SSID + password
 ```
 
-Zone names and pins live in `src/zones.cpp`; classification thresholds in
-`include/zones.h` — verify them against the bench voltages the serial target prints.
+Zone names, pins and measured EOL resistors live in the table in `src/zones.cpp`; the
+thresholds are worked out from them. Checks that need no ESP32: `tests/host/run.sh`.
 
 Expected serial output once loops are wired:
 
 ```
 zone reader: direct loop sensing on ADC1 (no panel)
-thresholds mV: short<700  normal 900-1900  open>=2000
 ---- zone snapshot ----
-zone 1  Front/Rear Door  GPIO32  1390 mV  closed
+zone 1  Front/Rear Door  GPIO32  1390 mV  closed              (short<695  closed 903-1896  open>=1997)
 ...
+reading took 50 ms (expect about 50)
 [   123456 ms] zone 1  Front/Rear Door  closed -> OPEN  (2410 mV)
 ```
 

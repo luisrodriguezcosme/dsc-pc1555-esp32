@@ -1,5 +1,5 @@
 <svg viewBox="0 0 860 440" xmlns="http://www.w3.org/2000/svg" role="img"
-     aria-label="Per-zone analog front end. ESP32 3.3 volt rail through R1 5.6 kilohm pull-up to a sense node. From the node: R3 1 kilohm in series to the ESP32 ADC pin with C1 0.1 microfarad from the ADC side to ground; R2 15 kilohm from the node to ground; and the zone loop with its 5.6 kilohm end-of-line resistor from the node to ground. Readings: short 0 volts tamper, 1.39 volts normal, 2.40 volts open or triggered.">
+     aria-label="Per-zone analog front end. ESP32 3.3 volt rail through R1 5.6 kilohm pull-up to a sense node. From the node: R3 10 kilohm in series to the ESP32 ADC pin with C1 0.1 microfarad from the ADC side to ground; R2 15 kilohm from the node to ground; a P6KE15A surge diode from the node to ground, cathode at the node; and the zone loop with its 5.6 kilohm end-of-line resistor from the node to ground. Readings: short 0 volts tamper, 1.39 volts normal, 2.40 volts open or triggered.">
   <style>
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
     .sans { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
@@ -13,7 +13,7 @@
   </defs>
 
   <rect x="0" y="0" width="860" height="440" rx="8" fill="#f7f6f3" stroke="#d8d5cd"/>
-  <text x="24" y="34" class="sans ink" font-size="16" font-weight="700">DIY zone reader — one channel (repeat × 6)</text>
+  <text x="24" y="34" class="sans ink" font-size="16" font-weight="700">DIY zone reader — one channel (repeat × 5)</text>
 
   <!-- 3.3V rail -->
   <circle cx="70" cy="90" r="5" fill="#c0392b"/>
@@ -33,7 +33,7 @@
   <!-- R3 to ADC -->
   <path d="M290,90 H330" fill="none" stroke="#2b2f2e" stroke-width="2"/>
   <rect x="330" y="78" width="72" height="24" rx="3" fill="#fff" stroke="#2b2f2e" stroke-width="1.5"/>
-  <text x="366" y="94" text-anchor="middle" class="mono ink" font-size="11">R3 · 1 kΩ</text>
+  <text x="366" y="94" text-anchor="middle" class="mono ink" font-size="11">R3 · 10 kΩ</text>
   <path d="M402,90 H470" fill="none" stroke="#2b2f2e" stroke-width="2"/>
   <circle cx="470" cy="90" r="4.5" fill="#2b2f2e"/>
   <path d="M470,90 H560" fill="none" stroke="#2b2f2e" stroke-width="2" marker-end="url(#arrz)"/>
@@ -57,10 +57,18 @@
   <text x="304" y="250" class="mono dim" font-size="9.5">voltage at ~2.4 V,</text>
   <text x="304" y="262" class="mono dim" font-size="9.5">inside ADC linear range</text>
 
+  <!-- surge diode -->
+  <path d="M290,120 H248 V206" fill="none" stroke="#2b2f2e" stroke-width="2"/>
+  <circle cx="290" cy="120" r="3.5" fill="#2b2f2e"/>
+  <path d="M236,206 H260" stroke="#2b2f2e" stroke-width="2.5"/>
+  <path d="M248,206 L237,226 H259 Z" fill="#fff" stroke="#2b2f2e" stroke-width="1.5"/>
+  <path d="M248,226 V300" fill="none" stroke="#2b2f2e" stroke-width="2"/>
+  <circle cx="248" cy="300" r="3.5" fill="#2b2f2e"/>
+  <text x="240" y="290" text-anchor="end" class="mono ink" font-size="9.5">P6KE15A</text>
+
   <!-- zone loop branch -->
-  <path d="M290,90 H240 V120 H150 V180" fill="none" stroke="#3b6ea5" stroke-width="2.5"/>
-  <circle cx="240" cy="90" r="0.1"/>
-  <text x="146" y="174" text-anchor="end" class="mono" font-size="10" fill="#3b6ea5">zone wire 1</text>
+  <path d="M290,90 H224 V140 H150 V180" fill="none" stroke="#3b6ea5" stroke-width="2.5"/>
+    <text x="146" y="174" text-anchor="end" class="mono" font-size="10" fill="#3b6ea5">zone wire 1</text>
   <rect x="90" y="180" width="120" height="86" rx="6" fill="none" stroke="#3b6ea5" stroke-width="1.5" stroke-dasharray="6 5"/>
   <text x="150" y="204" text-anchor="middle" class="sans" font-size="10.5" font-weight="600" fill="#3b6ea5">zone loop</text>
   <text x="150" y="220" text-anchor="middle" class="mono" font-size="9.5" fill="#3b6ea5">contacts (NC)</text>
@@ -88,5 +96,5 @@
   <text x="700" y="254" class="mono ink" font-size="11">open / triggered</text>
   <text x="616" y="284" class="mono dim" font-size="9.5">thresholds: &lt;0.7 · 0.9–1.9 · &gt;2.0</text>
 
-  <text x="24" y="420" class="mono dim" font-size="10">different EOL value? substitute it for R1 and re-measure the three states on the bench — empirical beats calculated</text>
+  <text x="24" y="420" class="mono dim" font-size="10">different EOL value? put the measured number in src/zones.cpp and the limits follow · diode band (cathode) faces the zone wire</text>
 </svg>

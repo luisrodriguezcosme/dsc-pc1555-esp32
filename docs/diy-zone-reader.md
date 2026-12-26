@@ -21,22 +21,31 @@ The generic design below, specialized to what the bring-up actually proved:
 | 5 | Front Windows | 36 | `SENSOR_VP` — see WiFi note in step 3 |
 | — | spare | 39 | Unwired, available |
 
+> **Reviewed 2026-12-26: see [`design-review.md`](design-review.md)** for what changed
+> here and why, and for the five bench checks to do before soldering.
+
 **All five zones are passive contacts — this system has no PIRs** (AUX was found
 empty). The 12 V-for-motion-detectors requirement in step 4 does not apply here; skip
 the 12 V adapter entirely.
 
-![Full hookup for this install: five named zone loops, each through its own 5.6k/15k/1k/0.1µF divider stage, into GPIO 32/33/34/35/36 on ADC1; GPIO 39 spare; one common ground](img/diy-install.svg)
+![Full hookup for this install: five named zone loops, each through its own 5.6k/15k/10k/0.1µF divider stage with a surge diode, into GPIO 32/33/34/35/36 on ADC1; GPIO 39 spare; one common ground](img/diy-install.svg)
 
 ### Perfboard placement
 
-Component-side layout on the ELEGOO 7×9 cm board from the kit — blocks on the left
-edge, one component row per zone, ESP32 on female headers on the right so it stays
-removable for flashing:
+Component-side layout on the 7×9 cm board from the ELEGOO kit: terminal blocks on the
+left edge, four parts per zone, ESP32 on female headers on the right so it lifts off
+for flashing. **Count your ESP32's pins first.** The bring-up notes (labels `D18`,
+`D19`, `3V3`, `VIN`; 52×29 mm) point to a 30-pin board:
 
-![Perfboard placement: six 2-pos terminal blocks down the left edge (five zones + 5 V in), per-zone rows of 1k + cap, 5.6k to the 3.3 V bus and 15k to the ground bus, colored jumpers to GPIO 32–36 on the ESP32 DevKit, buses tying one common ground](img/diy-perfboard-layout.svg)
+![Perfboard placement for a 30-pin ESP32: six terminal blocks down the left edge, four parallel parts per zone (10k, 5.6k, 15k, P6KE15A), a ground rail, and the ESP32 on headers at the right](img/diy-perfboard-layout.svg)
 
-> Pin order shown is the common 38-pin DevKitC arrangement. **Verify against your
-> board's silkscreen before soldering the headers** — clones occasionally shuffle pins.
+If yours has 38 pins, use [the 38-pin drawing](img/diy-perfboard-layout-38pin.svg)
+instead: the pin order is different, and 3.3 V is on the other side.
+
+Check two more things against the real parts: the board should have at least 31 × 26
+holes, and the two header rows should be 9 or 10 holes apart. Both drawings come from
+`hardware/perfboard.py`, which checks every joint against the circuit in step 2. Change
+the script, not the drawings.
 
 ### Where the wires land
 
@@ -54,28 +63,47 @@ the perfboard anyway — keep all sensing in one place.)
 **The EOL resistors are spliced at the panel end of the loops** (confirmed by photo
 2026-09-14: axial resistors under the crimp caps on the zone pairs). **Do not remove
 them** — they are part of the loop, and the divider's three states depend on them:
-without one, a closed loop reads 0 Ω and the reader calls it a tamper forever. Land
+without one, a closed loop reads 0 Ω and the reader calls it a tamper forever, unless that
+zone is entered as `0`. Land
 each resistor pigtail in the screw terminal in series, exactly as spliced today. They
 are separate from the perfboard's own divider resistors. Panel-end EOL placement also
 means the tamper state only supervises the splice-to-board stretch, not the in-wall
-run — same property as a Konnected install, fine for this design. Read the actual
-value during Stage 1b and set the `zones.h` thresholds (and the pull-up) from it.
+run: **two in-wall wires shorted together read as "closed" for good**, on any door in
+that loop. Moving each resistor to the contact at the far end fixes that, whenever a
+contact is easy to reach. Read the actual value during Stage 1b and enter it in
+`src/zones.cpp`.
 
-### Power: the dead panel is a working battery-backed PSU
+### Power: the dead panel as the supply
 
-The panel's supply is proven good (13.6 V) and it charges the new CA1240. Use it:
+The panel's supply is proven good (13.6 V). Use it:
 
 ```
-Panel AUX+ ──► LM2596 buck (SET TO 5.0 V FIRST) ──► ESP32 VIN
+Panel AUX+ ──► F1 500 mA ──► D1 1N5819 ──► LM2596 buck (SET TO 5.0 V FIRST) ──► ESP32 VIN
 Panel AUX− ──► buck GND ──► ESP32 GND
 ```
 
 Meter AUX+ to AUX− first (expect ~13.6 V, same rail as the Keybus RED that was
-measured). ESP32 + WiFi peaks ~0.25 A at the AUX side — well inside the AUX rating.
-Result: zones and ESP32 ride through power cuts on the panel battery. (The router/HA
-box won't, unless they have their own UPS — see "What you give up".)
+measured). The ESP32 draws up to 240 mA at 3.3 V on WiFi transmit, which is about
+0.12 A at AUX, well inside the 550 mA rating. F1 is the smallest slow-blow you have at or
+above 500 mA. D1 blocks a reversed connection. On the perfboard, D6 (P6KE6.8A) clamps
+the 5 V rail if the buck ever fails or its trimmer drifts, and C6 steadies it.
 
-![Power tree for this install: transformer into the retired PC1555, AUX+ 13.6 V through the LM2596 buck set to 5.0 V into the ESP32 VIN; optional phase-2 siren fed from BAT+ through a 1 A fuse to the relay COM, NO switching the siren; one common ground](img/diy-power-panel.svg)
+**Battery backup is not proven yet.** Nobody has watched the panel charge the CA1240 or
+carry AUX with the AC out, and the panel's processor, which may have a part in both, is
+dead. Do the battery test in `design-review.md` before counting on it. (The router
+won't ride through a power cut either, unless it has its own UPS.)
+
+**Disconnect both keypads.** They no longer do anything, and they draw from the same
+supply and battery.
+
+**Never have USB and VIN connected together.** Espressif allows one supply at a time.
+Lift the ESP32 off its headers to flash it.
+
+**WiFi and the cabinet:** a closed steel cabinet can block the signal. Check the WiFi
+figure on the web page with the door shut before you mount anything for good. If it is
+below −75 dBm, move the board into a plastic box beside the cabinet.
+
+![Power tree for this install: transformer into the retired PC1555, AUX+ 13.6 V through a fuse, a diode and the LM2596 buck set to 5.0 V into the ESP32 VIN; optional phase-2 siren fed from BAT+ through a 2 A fuse to the relay COM, NO switching the siren; one common ground](img/diy-power-panel.svg)
 
 (The generic power diagram in step 4, with the 12 V adapter and PIRs, does not apply
 to this house — this one replaces it.)
@@ -83,30 +111,35 @@ to this house — this one replaces it.)
 ### Unverified design input — do this first
 
 **Stage 1b (zone loop resistance) was never actually run.** The circuit below assumes
-DSC-standard 5.6 kΩ EOL resistors; nothing has confirmed that. Before buying or
+DSC-standard 5.6 kΩ EOL resistors; nothing has confirmed that. Before
 building anything: panel fully powered down, meter each loop at the panel end (P3,
 20 kΩ range), record the closed value and verify it goes `OL` (or jumps) when the
 door opens. The measurement log template in `panel-bringup.md` has a table for it.
-If loops read ~0 Ω closed, use the digital-input variant in step 2 instead.
+Put each closed reading, in ohms, in that zone's row of the table in `src/zones.cpp`;
+the limits are worked out from it. A loop that reads ~0 Ω closed has no EOL resistor:
+enter `0`, and the same circuit reads it as a plain open/closed contact.
 
 ### Siren (optional, phase 2)
 
 The PC1555 AUX output is rated ~550 mA; a siren pulls 0.5–1 A. If the bell is ever
 reconnected, feed the relay's 12 V side **from the battery terminals through an inline
-1 A fuse**, not from AUX. The panel's own BELL output is CPU-driven and therefore dead.
+2 A slow-blow fuse** (a 1 A fuse would sit right at the siren's own draw), not from AUX.
+Set the relay module to **high-level trigger** and add 10 kΩ from its IN to ground, so
+it stays off while the ESP32 boots; a 3.3 V pin may not fully switch off a 5 V low-level
+input. Test it with the siren disconnected. There is no siren firmware yet. The panel's own BELL output is CPU-driven and therefore dead.
 
 ### Firmware: decided — the repo's own targets, adapted
 
 The `serial` and `web` targets now read the zone loops directly (`include/zones.h`,
 `src/zones.cpp`, `src/zone_serial.cpp`, `src/zone_web.cpp`), keeping the repo's
-no-broker, no-HA, self-hosted goal. Thresholds live in `zones.h` and must be checked
-against the Stage 1b bench measurements. Step 6 below (ESPHome/Konnected) remains the
+no-broker, no-HA, self-hosted goal. Each zone's EOL value lives in the table in
+`src/zones.cpp`, and the thresholds follow from it (`include/zone_logic.h`). Step 6 below (ESPHome/Konnected) remains the
 alternative if Home Assistant enters the picture later — the hardware is identical.
 
 ### Parts list — this build
 
 Already owned (Keybus build + this week): ESP32-WROOM ✓ · LM2596 buck (unopened) ✓ ·
-resistor kit with 5.6 k / 15 k / 1 k ✓ · hookup wire ✓ · panel PSU + CA1240 battery ✓ ·
+resistor kit with 5.6 k / 15 k / 10 k ✓ · hookup wire ✓ · panel PSU + CA1240 battery ✓ ·
 the tap's 33 k/10 k resistors free up for reuse.
 
 To buy:
@@ -116,13 +149,20 @@ To buy:
 | 0.1 µF ceramic capacitors | 5 (+1 spare) | DYWISHKEY 24-value 720 pc kit — [B07QGDGGZV](https://www.amazon.com/dp/B07QGDGGZV) | Build |
 | Screw terminal blocks, 2-pos, 5.08 mm pitch (interlocking) | 10-pack | Envistia Mall — [B07P5T3D4Q](https://www.amazon.com/dp/B07P5T3D4Q) | Build — 5 zones + power in + spare; 5.08 mm fits every other perfboard hole |
 | Perfboard | 1 | already owned — ELEGOO kit from `wiring.md` BOM | Build |
+| P6KE15A surge diodes, one-way (not the `CA` type) | 5 | ~$5 | Build: one per zone |
+| P6KE6.8A surge diode, one-way | 1 | ~$1 | Build: 5 V rail |
+| 1N5819 diode | 1 | ~$1 | Build: AUX feed |
+| 100 µF 16 V electrolytic | 1 | ~$1 | Build: 5 V rail |
+| Inline fuse holder + 500 mA slow-blow fuse | 1 | holder from the pack below | Build: AUX feed |
+| Female headers, 2.54 mm, to match your ESP32 (2×15 or 2×19) | 1 pair | check the ELEGOO kit first | Build |
 | Opto-isolated relay module, 5 V coil | 1 | HiLetgo 2 pcs 1-channel — [B00LW15A4W](https://www.amazon.com/dp/B00LW15A4W) | Phase 2 (siren) |
-| Inline fuse holder + 1 A fuse | 1 | SIM&NAT 14 AWG 10-pack w/ fuse assortment — [B07FQCBSJ5](https://www.amazon.com/dp/B07FQCBSJ5) | Phase 2 (siren) |
+| Inline fuse holder + 2 A slow-blow fuse | 1 | SIM&NAT 14 AWG 10-pack w/ fuse assortment — [B07FQCBSJ5](https://www.amazon.com/dp/B07FQCBSJ5) | Phase 2 (siren) |
 
 Picks verified on Amazon 2026-09-14; prices move — reverify at checkout, per the
 `wiring.md` convention.
 
-**Total: ~$15–20 now; ~$25 with the siren phase.** The 12 V adapter in the generic
+**Total: roughly $25–30 now; about $35 with the siren phase** (the added parts are estimates, not
+looked-up prices). The 12 V adapter in the generic
 list below is not needed for this installation.
 
 ---
@@ -169,7 +209,7 @@ Write down what each zone measures. The circuit is designed around that number.
 
 For a loop with a **5.6 kΩ** EOL resistor:
 
-![Per-zone circuit: 3.3 V through R1 5.6k to a sense node; R3 1k from the node to the ADC pin with C1 0.1 µF to ground on the ADC side; R2 15k from the node to ground; the zone loop with its EOL resistor also from the node to ground](img/diy-zone-circuit.svg)
+![Per-zone circuit: 3.3 V through R1 5.6k to a sense node; R3 10k from the node to the ADC pin with C1 0.1 µF to ground on the ADC side; R2 15k from the node to ground; a P6KE15A surge diode from the node to ground; the zone loop with its EOL resistor also from the node to ground](img/diy-zone-circuit.svg)
 
 - **R1 (5.6 k)** is the pull-up. Matching it to the EOL value puts the "normal" reading
   near mid-scale.
@@ -177,9 +217,13 @@ For a loop with a **5.6 kΩ** EOL resistor:
   range. Without it, an open loop sits at 3.3 V, which is above where the ADC stays
   linear. This resistor is the difference between a design that works and one that
   reads erratically at the top of the scale.
-- **R3 (1 k)** protects the GPIO pin. Zone wiring runs through your walls and picks up
-  induced transients.
-- **C1 (0.1 µF)** filters noise on that long wiring run.
+- **The P6KE15A** takes the surges that long wiring picks up from lightning and motors.
+  It clamps the wire at 21.2 V or less. It stays off at 13.6 V, so a slip that touches a
+  zone terminal to AUX+ doesn't burn it out. Its band faces the zone wire.
+- **R3 (10 k)** limits what gets past that into the pin: (21.2 − 3.6) / 10 k = 1.8 mA. With
+  the original 1 k and no diode, the same 13.6 V slip alone would push 10 mA into it.
+- **C1 (0.1 µF)** holds the voltage steady while the ADC samples. It does not remove 60 Hz
+  hum (the corner is about 113 Hz); the firmware does that by averaging three full cycles.
 
 ### What you'll read
 
@@ -194,15 +238,14 @@ Suggested thresholds, with comfortable margins:
 - below **0.7 V** → short / tamper
 - **0.9 V to 1.9 V** → normal
 - above **2.0 V** → open / triggered
+- anything in between for a second → **fault**, because no healthy loop reads there
 
-**If your EOL is a different value**, substitute it for R1 and recompute — or skip the
-math and just measure the three states on the bench, then set thresholds between what
-you actually observe. Empirical beats calculated here.
+**If your EOL is a different value**, enter it in `src/zones.cpp`. No parts change: the
+same circuit separates the three states for anything from 1 kΩ to 10 kΩ, with 1%
+resistors, a 5% EOL and the ADC's ±60 mV error (`tests/host/run.sh` checks this).
 
-**If there is no EOL resistor** (loop reads ~0 Ω closed), you cannot distinguish a
-short from normal, so drop the analog approach for that zone. Use a plain digital
-input: 10 kΩ pull-up from 3.3 V to the GPIO, zone loop from GPIO to ground. Closed
-reads LOW, open reads HIGH. Simpler, no tamper detection.
+**If there is no EOL resistor** (loop reads ~0 Ω closed), enter `0`. The same circuit
+then reads a plain contact: closed or open, with no short detection.
 
 ---
 
@@ -223,11 +266,11 @@ Usable ADC1 pins on a standard ESP32-WROOM dev board:
 | 5 | 36 | Also labelled `SENSOR_VP` / `VP` |
 | 6 | 39 | Also labelled `SENSOR_VN` / `VN` |
 
-> **GPIO 36 and 39 glitch when WiFi power-save is enabled** — a known ESP32 silicon
-> erratum: brief spurious readings on exactly these two pins whenever the radio duty-
-> cycles. Zone 5 lands on GPIO 36 in this build, so disable power save: in ESPHome,
-> `wifi: power_save_mode: none`; in Arduino, `WiFi.setSleep(false);`. Filtering alone
-> (C1, or an ESPHome `median` filter) reduces but does not eliminate it.
+> **GPIO 36 and 39 are pulled low for about 80 ns whenever the ADC powers up**
+> ([ESP32 erratum 3.11](https://docs.espressif.com/projects/esp-chip-errata/en/latest/esp32/03-errata-description/esp32/gpio-inputs-pulled-down.html)).
+> Zone 5 is on GPIO 36, so the firmware calls `adc_power_acquire()` once, which is
+> Espressif's workaround, and `WiFi.setSleep(false)`. In ESPHome, use
+> `wifi: power_save_mode: none`.
 
 That's **exactly six analog channels for exactly six onboard zones.** No expander
 needed. (GPIO 37 and 38 are also ADC1 but are not broken out on most boards.)
@@ -343,7 +386,7 @@ Be clear-eyed about this before committing:
 | Lost | Detail |
 |---|---|
 | **The keypad** | The PC5508ZT is a Keybus device. Without a DSC panel it is inert — no adapter exists. Arming moves to your phone or a Home Assistant dashboard. |
-| **Battery backup** | Power cut means the system is down, unless you add a 12 V UPS or a charger circuit yourself. |
+| **Battery backup** | With a separate adapter, a power cut means the system is down. In this install the panel may carry it; see the battery test in `design-review.md`. |
 | **Standalone operation** | Arming logic lives in Home Assistant. If HA is down or the network drops, there is no alarm. |
 | **Entry / exit delays** | Reimplemented in HA automations rather than panel firmware. |
 | **Any listing or monitoring** | No UL listing, no supervised communications, no central station path. |
@@ -364,7 +407,7 @@ converter for the Keybus version. Those all carry over unchanged. The delta:
 | Opto-isolated relay module, 5 V coil | 1 | ~$5 |
 | 15 kΩ resistors | 6 | in the kit |
 | 5.6 kΩ resistors | 6 | in the kit — **check the kit has this value** |
-| 1 kΩ resistors | 6 | in the kit |
+| 10 kΩ resistors | 6 | in the kit |
 | 0.1 µF ceramic capacitors | 6 | ~$6 for an assortment |
 | Screw terminal blocks for the perfboard | ~4 | ~$8 |
 

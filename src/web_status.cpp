@@ -11,7 +11,7 @@
  * is fragile on current macOS. Everything here is in-flash and dependency-free.
  *
  * Build:  cp include/secrets.h.example include/secrets.h   (then edit it)
- *         pio run -e web -t upload -t monitor
+ *         pio run -e keybus-web -t upload -t monitor
  *
  * Read-only by default. To enable arming/disarming from the browser you must
  * (a) build the NPN write transistor from docs/wiring.md and

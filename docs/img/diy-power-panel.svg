@@ -1,5 +1,5 @@
 <svg viewBox="0 0 880 560" xmlns="http://www.w3.org/2000/svg" role="img"
-     aria-label="Power tree for this installation. The retired PC1555 panel, fed by its 16.5 volt AC transformer and charging the CA1240 battery, acts as a battery-backed power supply. AUX plus feeds the LM2596 buck converter set to 5 volts, which feeds the ESP32 VIN. The optional phase-2 siren is fed from the battery positive terminal through a 1 amp inline fuse to the relay common contact; the relay's normally-open contact switches 12 volts to the siren, with the relay input driven by GPIO 26. All grounds — AUX minus, battery minus, buck minus, ESP32 GND, siren minus — are common.">
+     aria-label="Power tree for this installation. The retired PC1555 panel, fed by its 16.5 volt AC transformer and charging the CA1240 battery, acts as a battery-backed power supply. AUX plus feeds, through a 500 milliamp fuse and a 1N5819 diode, the LM2596 buck converter set to 5 volts, which feeds the ESP32 VIN. The optional phase-2 siren is fed from the battery positive terminal through a 2 amp slow-blow inline fuse to the relay common contact; the relay's normally-open contact switches 12 volts to the siren, with the relay input driven by GPIO 26. All grounds — AUX minus, battery minus, buck minus, ESP32 GND, siren minus — are common.">
   <style>
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
     .sans { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
@@ -14,7 +14,7 @@
 
   <rect x="0" y="0" width="880" height="560" rx="8" fill="#f7f6f3" stroke="#d8d5cd"/>
   <text x="24" y="34" class="sans ink" font-size="16" font-weight="700">This install — power from the retired panel</text>
-  <text x="24" y="56" class="mono dim" font-size="10">the CPU is dead; the 13.6 V supply and battery charger are proven good — the panel is now a battery-backed PSU</text>
+  <text x="24" y="56" class="mono dim" font-size="10">the CPU is dead; the 13.6 V supply is proven good — battery charging and takeover still need the bench test in the review</text>
 
   <!-- transformer -->
   <rect x="24" y="90" width="120" height="60" rx="4" fill="#eeece7" stroke="#2b2f2e" stroke-width="1.5"/>
@@ -35,7 +35,7 @@
   <!-- battery -->
   <rect x="200" y="300" width="200" height="70" rx="4" fill="#fff" stroke="#2b2f2e" stroke-width="1.5"/>
   <text x="300" y="326" text-anchor="middle" class="sans ink" font-size="12" font-weight="700">CA1240 battery</text>
-  <text x="300" y="344" text-anchor="middle" class="mono dim" font-size="10">12 V 4 Ah · charged by the panel</text>
+  <text x="300" y="344" text-anchor="middle" class="mono dim" font-size="10">12 V 4 Ah</text>
   <path d="M260,256 V300" fill="none" stroke="#c0392b" stroke-width="2.5"/>
   <path d="M340,256 V300" fill="none" stroke="#2b2f2e" stroke-width="2.5"/>
   <circle cx="400" cy="330" r="5" fill="#c0392b"/>
@@ -43,7 +43,11 @@
 
   <!-- AUX+ to buck -->
   <path d="M405,150 H470" fill="none" stroke="#c0392b" stroke-width="2.5"/>
-  <text x="412" y="142" class="mono" font-size="10" font-weight="600" fill="#c0392b">13.6 V</text>
+  <text x="410" y="132" class="mono" font-size="10" font-weight="600" fill="#c0392b">13.6 V</text>
+  <rect x="414" y="139" width="48" height="22" rx="4" fill="#fff" stroke="#2b2f2e" stroke-width="1.5"/>
+  <text x="438" y="154" text-anchor="middle" class="mono ink" font-size="9.5" font-weight="600">F1 D1</text>
+  <text x="442" y="204" class="mono ink" font-size="9.5">F1: 500 mA slow-blow fuse, at the AUX+ end</text>
+  <text x="442" y="218" class="mono ink" font-size="9.5">D1: 1N5819, band toward the buck</text>
   <rect x="470" y="120" width="184" height="66" rx="4" fill="#fff" stroke="#2b2f2e" stroke-width="1.5"/>
   <text x="562" y="144" text-anchor="middle" class="sans ink" font-size="12" font-weight="700">LM2596 buck</text>
   <text x="562" y="162" text-anchor="middle" class="mono" font-size="10" fill="#e08a2e" font-weight="600">set OUT to 5.0 V first</text>
@@ -66,7 +70,7 @@
   <path d="M405,330 H452" fill="none" stroke="#c0392b" stroke-width="2.5" transform="translate(0,26)"/>
   <path d="M405,330 V356" fill="none" stroke="#c0392b" stroke-width="2.5"/>
   <rect x="452" y="340" width="92" height="34" rx="4" fill="#fff" stroke="#2b2f2e" stroke-width="1.5"/>
-  <text x="498" y="361" text-anchor="middle" class="mono ink" font-size="10.5" font-weight="600">fuse 1 A</text>
+  <text x="498" y="361" text-anchor="middle" class="mono ink" font-size="10.5" font-weight="600">fuse 2 A slow</text>
   <path d="M544,357 H584" fill="none" stroke="#c0392b" stroke-width="2.5"/>
   <text x="444" y="394" class="mono dim" font-size="9">siren draw exceeds</text>
   <text x="444" y="406" class="mono dim" font-size="9">AUX rating — feed it</text>

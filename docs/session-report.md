@@ -121,7 +121,7 @@ grounded. Fixing it restored the keypad and changed nothing else.
 | `docs/panel-bringup.md` | Staged diagnostic procedure, every result, decision record, stopping rule |
 | `docs/multimeter-basics.md` | Written from zero for a first-time meter user; procedures P1–P4, meter-specific notes |
 | `docs/wiring.md` | Divider design, pin assignments, verified BOM |
-| `docs/pc1555mx-programming.md` | Installer programming sections, codes, factory-default procedure |
+| `docs/pc1555-programming.md` | Installer programming sections, codes, factory-default procedure |
 | `docs/diy-zone-reader.md` | Fallback design: read zone loops directly, Konnected-style |
 | `docs/build-guide.html` | Illustrated permanent install |
 | `CLAUDE.md` | Session handoff — hardware, state, next actions, gotchas |
@@ -133,8 +133,8 @@ grounded. Fixing it restored the keypad and changed nothing else.
 | `reader` | Raw Keybus dump via `dscKeybusInterface`; works even when the panel misbehaves |
 | `probe` | Interrupt edge counter on GPIO 18/19 — **the instrument that produced the headline finding** |
 | `peak` | ADC min/max on GPIO 34, for measuring actual signal peaks. Built, not yet used |
-| `serial` | Decoded zone/arming status (the eventual product) |
-| `web` | Self-hosted LAN status page (the eventual product) |
+| `keybus-serial` (then `serial`) | Decoded zone/arming status (the eventual product) |
+| `keybus-web` (then `web`) | Self-hosted LAN status page (the eventual product) |
 
 ### Tooling
 

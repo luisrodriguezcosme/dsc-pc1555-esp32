@@ -1,5 +1,5 @@
 <svg viewBox="0 0 880 560" xmlns="http://www.w3.org/2000/svg" role="img"
-     aria-label="Full hookup for this installation. Five zone loops — Front and Rear Door on GPIO 32, Master Bedroom on GPIO 33, 2nd Floor on GPIO 34, Rear Windows on GPIO 35, Front Windows on GPIO 36 — each pass through their own divider stage (5.6k pull-up, 15k to ground, 1k series into the pin, 0.1 microfarad to ground) into the ESP32's ADC1 pins. GPIO 39 is spare. The ESP32 is powered at VIN by 5 volts from the buck converter, and every loop and divider references the common ESP32 ground.">
+     aria-label="Full hookup for this installation. Five zone loops — Front and Rear Door on GPIO 32, Master Bedroom on GPIO 33, 2nd Floor on GPIO 34, Rear Windows on GPIO 35, Front Windows on GPIO 36 — each pass through their own divider stage (5.6k pull-up, 15k to ground, a P6KE15A surge diode to ground, 10k series into the pin, 0.1 microfarad to ground) into the ESP32's ADC1 pins. GPIO 39 is spare. The ESP32 is powered at VIN by 5 volts from the buck converter, and every loop and divider references the common ESP32 ground.">
   <style>
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
     .sans { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
@@ -27,7 +27,7 @@
   <text x="119" y="134" text-anchor="middle" class="mono dim" font-size="9.5">zone 1 · two contacts, one loop</text>
   <path d="M214,122 H256" fill="none" stroke="#2b2f2e" stroke-width="2"/>
   <rect x="256" y="96" width="208" height="52" rx="4" fill="#eeece7" stroke="#2b2f2e" stroke-width="1.5"/>
-  <text x="360" y="117" text-anchor="middle" class="mono ink" font-size="10.5">5.6k↑ · 15k↓ · 1k→ · 0.1µF</text>
+  <text x="360" y="117" text-anchor="middle" class="mono ink" font-size="10.5">5.6k↑ · 15k↓ · TVS↓ · 10k→ · 0.1µF</text>
   <text x="360" y="134" text-anchor="middle" class="mono dim" font-size="9.5">node: 0 V short · 1.39 V ok · 2.40 V open</text>
   <path d="M464,122 H560" fill="none" stroke="#3b6ea5" stroke-width="2" marker-end="url(#arri)"/>
 
@@ -37,7 +37,7 @@
   <text x="119" y="206" text-anchor="middle" class="mono dim" font-size="9.5">zone 2</text>
   <path d="M214,194 H256" fill="none" stroke="#2b2f2e" stroke-width="2"/>
   <rect x="256" y="168" width="208" height="52" rx="4" fill="#eeece7" stroke="#2b2f2e" stroke-width="1.5"/>
-  <text x="360" y="198" text-anchor="middle" class="mono ink" font-size="10.5">5.6k↑ · 15k↓ · 1k→ · 0.1µF</text>
+  <text x="360" y="198" text-anchor="middle" class="mono ink" font-size="10.5">5.6k↑ · 15k↓ · TVS↓ · 10k→ · 0.1µF</text>
   <path d="M464,194 H560" fill="none" stroke="#3b6ea5" stroke-width="2" marker-end="url(#arri)"/>
 
   <!-- row 3 -->
@@ -46,7 +46,7 @@
   <text x="119" y="278" text-anchor="middle" class="mono dim" font-size="9.5">zone 3</text>
   <path d="M214,266 H256" fill="none" stroke="#2b2f2e" stroke-width="2"/>
   <rect x="256" y="240" width="208" height="52" rx="4" fill="#eeece7" stroke="#2b2f2e" stroke-width="1.5"/>
-  <text x="360" y="270" text-anchor="middle" class="mono ink" font-size="10.5">5.6k↑ · 15k↓ · 1k→ · 0.1µF</text>
+  <text x="360" y="270" text-anchor="middle" class="mono ink" font-size="10.5">5.6k↑ · 15k↓ · TVS↓ · 10k→ · 0.1µF</text>
   <path d="M464,266 H560" fill="none" stroke="#3b6ea5" stroke-width="2" marker-end="url(#arri)"/>
 
   <!-- row 4 -->
@@ -55,7 +55,7 @@
   <text x="119" y="350" text-anchor="middle" class="mono dim" font-size="9.5">zone 4</text>
   <path d="M214,338 H256" fill="none" stroke="#2b2f2e" stroke-width="2"/>
   <rect x="256" y="312" width="208" height="52" rx="4" fill="#eeece7" stroke="#2b2f2e" stroke-width="1.5"/>
-  <text x="360" y="342" text-anchor="middle" class="mono ink" font-size="10.5">5.6k↑ · 15k↓ · 1k→ · 0.1µF</text>
+  <text x="360" y="342" text-anchor="middle" class="mono ink" font-size="10.5">5.6k↑ · 15k↓ · TVS↓ · 10k→ · 0.1µF</text>
   <path d="M464,338 H560" fill="none" stroke="#3b6ea5" stroke-width="2" marker-end="url(#arri)"/>
 
   <!-- row 5 -->
@@ -64,7 +64,7 @@
   <text x="119" y="422" text-anchor="middle" class="mono dim" font-size="9.5">zone 5</text>
   <path d="M214,410 H256" fill="none" stroke="#2b2f2e" stroke-width="2"/>
   <rect x="256" y="384" width="208" height="52" rx="4" fill="#eeece7" stroke="#2b2f2e" stroke-width="1.5"/>
-  <text x="360" y="414" text-anchor="middle" class="mono ink" font-size="10.5">5.6k↑ · 15k↓ · 1k→ · 0.1µF</text>
+  <text x="360" y="414" text-anchor="middle" class="mono ink" font-size="10.5">5.6k↑ · 15k↓ · TVS↓ · 10k→ · 0.1µF</text>
   <path d="M464,410 H560" fill="none" stroke="#3b6ea5" stroke-width="2" marker-end="url(#arri)"/>
 
   <!-- ESP32 -->

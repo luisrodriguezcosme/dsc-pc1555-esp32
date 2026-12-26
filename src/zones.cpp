@@ -3,94 +3,107 @@
  *
  *  Reads use analogReadMilliVolts(), which applies the factory ADC calibration
  *  burned into eFuse — raw counts on the ESP32 ADC are notoriously nonlinear.
- *  Each poll takes a 9-sample median per zone to reject transients that the
- *  0.1 µF cap lets through, then requires ZONE_DEBOUNCE_READS consecutive
- *  agreeing classifications before a state change is reported.
  */
 
 #include "zones.h"
+#include <driver/adc.h>
+#include <esp_task_wdt.h>
 
 // Zone map from the keypad label card (docs/diy-zone-reader.md).
+// The 5600s are the DSC standard value, NOT yet measured in this installation:
+// replace each one with its Stage 1b reading.
 const ZoneConfig kZones[ZONE_COUNT] = {
-  { 32, "Front/Rear Door" },
-  { 33, "Master Bedroom"  },
-  { 34, "2nd Floor"       },
-  { 35, "Rear Windows"    },
-  { 36, "Front Windows"   },   // SENSOR_VP: needs WiFi.setSleep(false)
+  { 32, "Front/Rear Door", 5600 },
+  { 33, "Master Bedroom",  5600 },
+  { 34, "2nd Floor",       5600 },
+  { 35, "Rear Windows",    5600 },
+  { 36, "Front Windows",   5600 },   // SENSOR_VP: see the note in zones.h
 };
 
-static ZoneState s_state[ZONE_COUNT];      // debounced
-static ZoneState s_pending[ZONE_COUNT];    // candidate awaiting debounce
-static uint8_t   s_pendingCount[ZONE_COUNT];
-static uint16_t  s_mv[ZONE_COUNT];
-static unsigned long s_lastPoll = 0;
+static ZoneLimits        s_limits[ZONE_COUNT];
+static ZoneTracker       s_track[ZONE_COUNT];     // sampling task only
+static volatile uint8_t  s_state[ZONE_COUNT];     // copies for other tasks
+static volatile uint16_t s_mv[ZONE_COUNT];
+static volatile uint32_t s_lastMs = 0;
+static volatile uint16_t s_windowMs = 0;
+static QueueHandle_t     s_events = nullptr;
 
 const char* zoneStateName(ZoneState s) {
   switch (s) {
     case ZONE_NORMAL: return "closed";
     case ZONE_OPEN:   return "OPEN";
     case ZONE_SHORT:  return "SHORT/tamper";
+    case ZONE_FAULT:  return "FAULT/check wiring";
     default:          return "unknown";
   }
 }
 
-static uint16_t readMedianMv(uint8_t pin) {
-  uint16_t s[9];
-  for (uint8_t i = 0; i < 9; i++) {
-    s[i] = analogReadMilliVolts(pin);
-    // insertion sort as we go
-    for (uint8_t j = i; j > 0 && s[j] < s[j - 1]; j--) {
-      uint16_t t = s[j]; s[j] = s[j - 1]; s[j - 1] = t;
-    }
+static void readAll() {
+  uint32_t sum[ZONE_COUNT] = {};
+  const uint32_t start = millis();
+  TickType_t tick = xTaskGetTickCount();
+  for (uint8_t n = 0; n < ZONE_SAMPLES; n++) {
+    for (uint8_t i = 0; i < ZONE_COUNT; i++) sum[i] += analogReadMilliVolts(kZones[i].pin);
+    vTaskDelayUntil(&tick, pdMS_TO_TICKS(1));
   }
-  return s[4];
+  for (uint8_t i = 0; i < ZONE_COUNT; i++) s_mv[i] = sum[i] / ZONE_SAMPLES;
+  s_lastMs   = millis();
+  s_windowMs = s_lastMs - start;
 }
 
-static ZoneState classify(uint16_t mv, ZoneState prev) {
-  if (mv < ZONE_SHORT_MAX_MV)                          return ZONE_SHORT;
-  if (mv >= ZONE_NORMAL_MIN_MV && mv <= ZONE_NORMAL_MAX_MV) return ZONE_NORMAL;
-  if (mv >= ZONE_OPEN_MIN_MV)                          return ZONE_OPEN;
-  return prev;   // hysteresis band: hold the previous state
+static void sampleTask(void*) {
+  esp_task_wdt_add(nullptr);   // a stuck ADC restarts the board
+  TickType_t wake = xTaskGetTickCount();
+  for (;;) {
+    readAll();
+    for (uint8_t i = 0; i < ZONE_COUNT; i++) {
+      const ZoneState old = s_track[i].state;
+      if (!s_track[i].update(zoneClassify(s_mv[i], s_limits[i]))) continue;
+      s_state[i] = s_track[i].state;
+      const ZoneEvent e = { i, old, s_track[i].state, s_mv[i], (uint32_t)millis() };
+      xQueueSend(s_events, &e, 0);
+    }
+    esp_task_wdt_reset();
+    vTaskDelayUntil(&wake, pdMS_TO_TICKS(ZONE_POLL_MS));
+  }
 }
 
 void zonesBegin() {
+  adc_power_acquire();
   analogReadResolution(12);
   for (uint8_t i = 0; i < ZONE_COUNT; i++) {
-    analogSetPinAttenuation(kZones[i].pin, ADC_11db);   // full 0-3.1 V range
-    s_mv[i] = readMedianMv(kZones[i].pin);
-    s_state[i] = classify(s_mv[i], ZONE_UNKNOWN);
-    s_pending[i] = s_state[i];
-    s_pendingCount[i] = 0;
+    analogSetPinAttenuation(kZones[i].pin, ADC_11db);   // usable 150-2450 mV
+    s_limits[i] = zoneLimitsFor(kZones[i].eolOhms);
   }
-  s_lastPoll = millis();
-}
 
-bool zonesPoll(void (*onChange)(uint8_t, ZoneState, ZoneState)) {
-  if (millis() - s_lastPoll < ZONE_POLL_MS) return false;
-  s_lastPoll = millis();
-
-  bool anyChange = false;
+  readAll();
   for (uint8_t i = 0; i < ZONE_COUNT; i++) {
-    s_mv[i] = readMedianMv(kZones[i].pin);
-    ZoneState now = classify(s_mv[i], s_state[i]);
-
-    if (now == s_state[i]) { s_pendingCount[i] = 0; continue; }
-
-    if (now == s_pending[i]) {
-      if (++s_pendingCount[i] >= ZONE_DEBOUNCE_READS) {
-        ZoneState old = s_state[i];
-        s_state[i] = now;
-        s_pendingCount[i] = 0;
-        anyChange = true;
-        if (onChange) onChange(i, old, now);
-      }
-    } else {
-      s_pending[i] = now;
-      s_pendingCount[i] = 1;
-    }
+    s_track[i].state = zoneClassify(s_mv[i], s_limits[i]);
+    s_state[i] = s_track[i].state;
   }
-  return anyChange;
+
+  s_events = xQueueCreate(32, sizeof(ZoneEvent));
+  xTaskCreatePinnedToCore(sampleTask, "zones", 4096, nullptr, 2, nullptr, 1);
 }
 
-ZoneState zoneState(uint8_t idx) { return idx < ZONE_COUNT ? s_state[idx] : ZONE_UNKNOWN; }
-uint16_t  zoneMv(uint8_t idx)    { return idx < ZONE_COUNT ? s_mv[idx] : 0; }
+uint8_t zonesPoll(void (*onEvent)(const ZoneEvent&)) {
+  ZoneEvent e;
+  uint8_t n = 0;
+  while (n < 32 && xQueueReceive(s_events, &e, 0) == pdTRUE) {
+    if (onEvent) onEvent(e);
+    n++;
+  }
+  return n;
+}
+
+ZoneState  zoneState(uint8_t idx)  { return idx < ZONE_COUNT ? (ZoneState)s_state[idx] : ZONE_UNKNOWN; }
+uint16_t   zoneMv(uint8_t idx)     { return idx < ZONE_COUNT ? s_mv[idx] : 0; }
+ZoneLimits zoneLimits(uint8_t idx) { return idx < ZONE_COUNT ? s_limits[idx] : ZoneLimits{}; }
+uint16_t   zonesWindowMs()         { return s_windowMs; }
+
+uint32_t zonesAgeMs() {
+  const uint32_t last = s_lastMs;   // read before millis(), so age can't go negative
+  return millis() - last;
+}
+
+bool zonesHealthy() { return zonesAgeMs() < 10 * ZONE_POLL_MS; }
